@@ -1,0 +1,206 @@
+[
+ {
+  "text": "Cozy",
+  "font": "Mochiy Pop One",
+  "site": [
+   175.26,
+   59.679,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 16380,
+  "sha256": "47d9eedffb05f8b9476d576ae2a776da136f3b9c2179b65d03f7ca6fe734fffa",
+  "fit": {
+   "scale": 1.15,
+   "angleDeg": 0,
+   "reason": "short word"
+  }
+ },
+ {
+  "text": "Hello",
+  "font": "Lobster",
+  "site": [
+   133.35,
+   44.077,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 13128,
+  "sha256": "913a40ed54c6d7b4dac5dd107a578ad78d307dba2890b74c3d5d59b3ad96d6f0",
+  "fit": {
+   "scale": 1.15,
+   "angleDeg": 0,
+   "reason": "short word"
+  }
+ },
+ {
+  "text": "Mr. Example",
+  "font": "Roboto",
+  "site": [
+   299.72,
+   54.134,
+   25.4
+  ],
+  "tooWide": true,
+  "vertices": 23724,
+  "sha256": "99b2463efbf3b8f852df8c838ce1c43a2fabca676f6e5b6ee6ea74ac7add7251",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 25.5,
+   "reason": "site size"
+  }
+ },
+ {
+  "text": "Pip's Workshop",
+  "font": "Pacifico",
+  "site": [
+   382.27,
+   76.632,
+   25.4
+  ],
+  "tooWide": true,
+  "vertices": 69708,
+  "sha256": "369b2c237faa4ffd1c97f06a4f77da3465a3a5153e0b2801e1735504cb8873b0",
+  "fit": {
+   "scale": 0.9370510148904365,
+   "angleDeg": 47.75,
+   "reason": "bed"
+  }
+ },
+ {
+  "text": "Mini Fridge",
+  "font": "Dancing Script",
+  "site": [
+   240.03,
+   56.429,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 61656,
+  "sha256": "22af19061e21954b8f9dc1c3e575ef0770ccb65d49cf911895b8e911bea26d25",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 0,
+   "reason": "site size"
+  }
+ },
+ {
+  "text": "The Midnight Library",
+  "font": "Creepster",
+  "site": [
+   448.31,
+   45.355,
+   25.4
+  ],
+  "tooWide": true,
+  "vertices": 196272,
+  "sha256": "a515ad2318b780e91c41c9e084df60616b906a27254d1067eb97d2549a511484",
+  "fit": {
+   "scale": 0.870806281543878,
+   "angleDeg": 47.25,
+   "reason": "bed"
+  }
+ },
+ {
+  "text": "Wow!",
+  "font": "Bangers",
+  "site": [
+   128.27,
+   44.843,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 17268,
+  "sha256": "5831c3bc1417ffc01d511c8f5f7ca20269248dc0fff97b33b95f194a62e33e6c",
+  "fit": {
+   "scale": 1.15,
+   "angleDeg": 0,
+   "reason": "short word"
+  }
+ },
+ {
+  "text": "Jazz Quiz",
+  "font": "Permanent Marker",
+  "site": [
+   276.86,
+   45.96,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 94428,
+  "sha256": "620bafe749348676274a0d31bbea6db64c17b759d69d1567cd1226d4cbcbea64",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 0,
+   "reason": "site size"
+  }
+ },
+ {
+  "text": "Ok",
+  "font": "Roboto",
+  "site": [
+   82.55,
+   44.283,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 6132,
+  "sha256": "6111c9e262873bbad718968a2bd0da8243f110d0adbb02429e908822b42f033b",
+  "fit": {
+   "scale": 1.15,
+   "angleDeg": 0,
+   "reason": "short word"
+  }
+ },
+ {
+  "text": "Fix it; jig it?",
+  "font": "Dancing Script",
+  "site": [
+   247.65,
+   56.444,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 61740,
+  "sha256": "caa292697efc1a8cb4a3b833f56962cc73edda9301da8da509d4497eda48f305",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 0,
+   "reason": "site size"
+  }
+ },
+ {
+  "text": "Cookie Jar",
+  "font": "Lobster",
+  "site": [
+   237.49,
+   54.308,
+   25.4
+  ],
+  "tooWide": false,
+  "vertices": 31404,
+  "sha256": "c3cee4eec5f25047f3600df5a336fc64a04cf74679ec2e82ed7d3ebd5ba3c1b6",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 0,
+   "reason": "site size"
+  }
+ },
+ {
+  "text": "Lighthouse Keeper",
+  "font": "Bangers",
+  "site": [
+   354.33,
+   44.889,
+   25.4
+  ],
+  "tooWide": true,
+  "vertices": 65148,
+  "sha256": "29d3900ad950ca01ecc0a1665df0e851085a78f7afc590f8f3c9e1b4d799c5ef",
+  "fit": {
+   "scale": 1,
+   "angleDeg": 42,
+   "reason": "site size"
+  }
+ }
+]
