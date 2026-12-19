@@ -37,10 +37,15 @@ const fit = printFit(plate!.siteSize.x, plate!.siteSize.y); // scale, angleDeg, 
 ### Size limits (`plateFit`)
 
 `plateFit(L, h)` sizes a plate whose site-size footprint is L x h mm under `PLATE_LIMITS`: always 1 in (25.4 mm)
-deep, 1.5 to 2.5 in tall (the whole outline, descenders and accents included), at most 15 in long, and on the bed
-(default `BEDS.h2dOneNozzle`, 325 x 320 mm: what one nozzle of a Bambu H2D reaches), diagonally if needed. The scale
-is the usual one (1, or 1.15 for a short word) clamped into the range the limits allow. A text too long to fit
-15 in at 1.5 in tall is refused (`{ ok: false, why: 'too_long' }`). 15 x 2.5 in fits the H2D only at about 44 deg.
+deep, at most 15 in (381 mm) wide, with no height limit, as long as it fits the bed (default `BEDS.h2dOneNozzle`,
+325 x 320 mm: what one nozzle of a Bambu H2D reaches), diagonally if needed.
+
+- A plate over 381 mm long is shrunk to 381 mm (reason `'max length'`).
+- A short word (under 230 mm at site size) is scaled up toward 230 mm, at most 1.5x (`'short word'`). Printed length
+  never falls as the site length grows. The boost gives way to the bed (`'bed'`), never below 1x.
+- A plate that does not fit the bed at its width (site size, or shrunk to 381 mm) is refused:
+  `{ ok: false, why: 'too_big', mm }`. At 381 mm wide that is a plate over about 66 mm tall. 15 x 2.5 in fits the H2D
+  only at about 44 deg.
 
 ```ts
 const fit = plateFit(plate!.siteSize.x, plate!.siteSize.y);
@@ -49,7 +54,8 @@ if (fit.ok) console.log(fit.scale, fit.mm, fit.angleDeg, fit.reason);
 
 The limits are opt-in: `printFit`, `PRINT_RULES` and `MAX_WIDTH_MM` (and the preview's `onTooWide`) keep the older
 rule (300 mm site width, 300 x 320 bed) for callers that have not moved. The preview reports `plateFit` through
-`onFit` (props `limits` and `bed` override the defaults).
+`onFit` (props `limits` and `bed` override the defaults) and, with `onFit`, draws the plate as printed: length and
+height scaled by the fit, depth kept at 1 in (`asPrinted` turns this on or off). Its STL export stays at site size.
 
 The preview fetches fonts in the browser from `fontUrl(file)`, which defaults to `/fonts/${file}`. Serve the files
 in this package's `fonts/` folder there, or pass a `fontUrl` that points where you do serve them.
