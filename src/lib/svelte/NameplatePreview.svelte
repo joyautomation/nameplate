@@ -6,7 +6,7 @@
 	import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 	import * as opentype from 'opentype.js';
 	import { buildNameplate, nameplateSizeMm, NAMEPLATE_FONTS } from '../geometry.js';
-	import { plateFit, type PlateFit, type PlateLimits } from '../limits.js';
+	import { letterHeightMm, plateFit, shortLetters, type PlateLimits, type PreviewFit } from '../limits.js';
 	import type { Bed } from '../fit.js';
 
 	import '@fontsource/lobster';
@@ -40,8 +40,9 @@
 		onSnapshotReady?: (snapshotFn: () => string) => void;
 		/** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
 		onTooWide?: (tooWide: boolean) => void;
-		/** The plate's print fit under `limits` on `bed` (plateFit), after every rebuild; null for empty text. */
-		onFit?: (fit: PlateFit | null) => void;
+		/** The plate's print fit under `limits` on `bed` (plateFit) with its printed letter height and whether the
+		 *  designer should warn (shortLetters), after every rebuild; null for empty text. */
+		onFit?: (fit: PreviewFit | null) => void;
 		limits?: PlateLimits;
 		bed?: Bed;
 		/** Draw the plate as printed: length and height scaled by the print fit, depth kept at 1 in. Default: on when
@@ -264,8 +265,9 @@
 			if (onFit || asPrinted) {
 				const size = nameplateSizeMm(plate);
 				const fit = plateFit(size.x, size.y, { limits, bed });
-				onFit?.(fit);
-				if (fit.ok && (asPrinted ?? !!onFit)) printScale = fit.scale;
+				const letterMm = letterHeightMm(otFont, fit.scale);
+				onFit?.({ ...fit, letterMm, shortLetters: shortLetters(fit, letterMm) });
+				if (asPrinted ?? !!onFit) printScale = fit.scale;
 			}
 			plateGroup.scale.set(printScale, printScale, 1);
 

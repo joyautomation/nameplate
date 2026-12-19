@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { NameplatePreview } from '../src/lib/svelte/index.js';
-import type { PlateFit } from '../src/lib/index.js';
+import type { PreviewFit } from '../src/lib/index.js';
 
 // The preview draws from the shared geometry module (src/lib/geometry.ts); this checks
 // it still mounts, builds a plate, reports width and snapshots in a real browser with WebGL.
@@ -54,22 +54,28 @@ describe('NameplatePreview', () => {
 		const host = document.createElement('div');
 		host.style.cssText = 'width: 600px; height: 300px';
 		document.body.appendChild(host);
-		const fits: (PlateFit | null)[] = [];
+		const fits: (PreviewFit | null)[] = [];
 		const props = {
 			text: 'Nyree',
 			font: 'Lobster',
 			colorHex: '#d94f4f',
-			onFit: (f: PlateFit | null) => fits.push(f)
+			onFit: (f: PreviewFit | null) => fits.push(f)
 		};
 		const { rerender } = render(NameplatePreview, { target: host, props });
 		await expect.poll(() => fits.length, { timeout: 10000 }).toBeGreaterThan(0);
-		expect(fits.at(-1)!.ok).toBe(true);
+		expect(fits.at(-1)).toMatchObject({ ok: true, shortLetters: false });
+		expect(fits.at(-1)!.letterMm).toBeGreaterThan(25.4);
 
-		// 20 W's are far over 15 in at site size: shrunk to 381 mm, not refused
+		// 20 W's are far over 15 in at site size: shrunk to 381 mm, not refused; the capitals print short
 		await rerender({ ...props, text: 'WWWWWWWWWWWWWWWWWWWW' });
-		await expect
-			.poll(() => fits.at(-1)?.ok && fits.at(-1)!.ok && (fits.at(-1) as { mm: number[] }).mm[0], { timeout: 10000 })
-			.toBeCloseTo(381, 6);
+		await expect.poll(() => fits.at(-1)?.mm[0], { timeout: 10000 }).toBeCloseTo(381, 6);
+		expect(fits.at(-1)).toMatchObject({ reason: 'max length', shortLetters: true });
+
+		// too tall for the bed at 15 in (refused by v0.3.0): shrunk until it fits, with the warning
+		await rerender({ ...props, text: 'Happy Birthday!!', font: 'Pacifico' });
+		await expect.poll(() => fits.at(-1)?.reason, { timeout: 10000 }).toBe('too tall');
+		expect(fits.at(-1)).toMatchObject({ ok: true, shortLetters: true });
+		expect(fits.at(-1)!.mm[0]).toBeLessThan(381);
 
 		await rerender({ ...props, text: '' });
 		await expect.poll(() => fits.at(-1), { timeout: 10000 }).toBeNull();
@@ -103,7 +109,7 @@ describe('NameplatePreview', () => {
 			const host = document.createElement('div');
 			host.style.cssText = 'width: 800px; height: 400px';
 			document.body.appendChild(host);
-			const fits: (PlateFit | null)[] = [];
+			const fits: (PreviewFit | null)[] = [];
 			let snapshot: (() => string) | null = null;
 			render(NameplatePreview, {
 				target: host,
@@ -112,7 +118,7 @@ describe('NameplatePreview', () => {
 					font: 'Roboto',
 					colorHex: '#d94f4f',
 					asPrinted,
-					onFit: (f: PlateFit | null) => fits.push(f),
+					onFit: (f: PreviewFit | null) => fits.push(f),
 					onSnapshotReady: (fn: () => string) => (snapshot = fn)
 				}
 			});
@@ -146,7 +152,7 @@ describe('NameplatePreview', () => {
 			const host = document.createElement('div');
 			host.style.cssText = 'width: 600px; height: 300px';
 			document.body.appendChild(host);
-			const fits: (PlateFit | null)[] = [];
+			const fits: (PreviewFit | null)[] = [];
 			let exportFn: (() => Promise<void>) | null = null;
 			render(NameplatePreview, {
 				target: host,
@@ -155,7 +161,7 @@ describe('NameplatePreview', () => {
 					font: 'Roboto',
 					colorHex: '#d94f4f',
 					asPrinted,
-					onFit: (f: PlateFit | null) => fits.push(f),
+					onFit: (f: PreviewFit | null) => fits.push(f),
 					onExportSTL: (fn: () => Promise<void>) => (exportFn = fn)
 				}
 			});

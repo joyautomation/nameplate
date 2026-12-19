@@ -10,6 +10,11 @@ export const UNIT_MM = 63.5;
 export const BASE_DEPTH = 0.4;
 export const TEXT_DEPTH = BASE_DEPTH / 2;
 export const MAX_WIDTH_MM = 300;
+/** Text size and scene scale buildNameplate draws with: the font's em is SITE_EM_MM tall at site size. */
+const FONT_SIZE = 80;
+const SCENE_SCALE = 0.01;
+/** Height of the font's em at site size, mm (2 in). */
+export const SITE_EM_MM = FONT_SIZE * SCENE_SCALE * UNIT_MM;
 const MAX_WIDTH_RATIO = MAX_WIDTH_MM / (BASE_DEPTH * UNIT_MM);
 /** Font name as the site shows it -> file under the package's fonts/ folder. */
 export const NAMEPLATE_FONTS = {
@@ -391,12 +396,12 @@ function createTextGeometry(otFont, textString, fontSize) {
 export function buildNameplate(otFont, text) {
     if (!text)
         return null;
-    const fontSize = 80;
+    const fontSize = FONT_SIZE;
     const textResult = createTextGeometry(otFont, text, fontSize);
     if (!textResult)
         return null;
     const { geometry: textGeometry, supports } = textResult;
-    const scaleFactor = 0.01;
+    const scaleFactor = SCENE_SCALE;
     textGeometry.scale(scaleFactor, scaleFactor, 1);
     textGeometry.computeBoundingBox();
     const bbox = textGeometry.boundingBox;
