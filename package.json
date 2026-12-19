@@ -1,6 +1,6 @@
 {
 	"name": "@joyautomation/nameplate",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "3D-printable nameplate geometry (three.js + opentype.js), the print-size rule, plate fonts and a Svelte 5 preview.",
 	"type": "module",
 	"license": "UNLICENSED",

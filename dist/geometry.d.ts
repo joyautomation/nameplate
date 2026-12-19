@@ -14,6 +14,11 @@ export type Nameplate = {
     /** Base width / depth exceeds the MAX_WIDTH_MM printable limit. */
     tooWide: boolean;
 };
+/** Footprint of a built plate at site size, mm: x = length, y = height (what sitePlate reports as siteSize). */
+export declare function nameplateSizeMm(plate: Nameplate): {
+    x: number;
+    y: number;
+};
 /**
  * Build a nameplate for `text` in an opentype.js font. Returns null for empty text or a font
  * with no outlines for it. Geometry is in preview units (see UNIT_MM).
