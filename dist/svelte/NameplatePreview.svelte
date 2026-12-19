@@ -5,7 +5,9 @@
 	import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 	import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 	import * as opentype from 'opentype.js';
-	import { buildNameplate, NAMEPLATE_FONTS } from '../geometry.js';
+	import { buildNameplate, nameplateSizeMm, NAMEPLATE_FONTS } from '../geometry.js';
+	import { plateFit, type PlateFit, type PlateLimits } from '../limits.js';
+	import type { Bed } from '../fit.js';
 
 	import '@fontsource/lobster';
 	import '@fontsource/permanent-marker';
@@ -24,6 +26,9 @@
 		onExportSTL,
 		onSnapshotReady,
 		onTooWide,
+		onFit,
+		limits,
+		bed,
 		fontUrl = (file: string) => `/fonts/${file}`
 	}: {
 		text: string;
@@ -32,7 +37,12 @@
 		roughness?: number;
 		onExportSTL?: (exportFn: () => Promise<void>) => void;
 		onSnapshotReady?: (snapshotFn: () => string) => void;
+		/** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
 		onTooWide?: (tooWide: boolean) => void;
+		/** The plate's print fit under `limits` on `bed` (plateFit), after every rebuild; null for empty text. */
+		onFit?: (fit: PlateFit | null) => void;
+		limits?: PlateLimits;
+		bed?: Bed;
 		/** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
 		 *  this package's fonts/ folder; the default expects them at /fonts/. */
 		fontUrl?: (file: string) => string;
@@ -232,6 +242,7 @@
 
 			if (!text) {
 				onTooWide?.(false);
+				onFit?.(null);
 				return;
 			}
 
@@ -241,6 +252,10 @@
 			const plate = buildNameplate(otFont, text);
 			if (!plate) return;
 			onTooWide?.(plate.tooWide);
+			if (onFit) {
+				const size = nameplateSizeMm(plate);
+				onFit(plateFit(size.x, size.y, { limits, bed }));
+			}
 
 			const textMaterial = createMaterial();
 			activeMaterials.push(textMaterial);

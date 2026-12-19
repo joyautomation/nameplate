@@ -1,3 +1,5 @@
+import { type PlateFit, type PlateLimits } from '../limits.js';
+import type { Bed } from '../fit.js';
 import '@fontsource/lobster';
 import '@fontsource/permanent-marker';
 import '@fontsource/pacifico';
@@ -13,7 +15,12 @@ type $$ComponentProps = {
     roughness?: number;
     onExportSTL?: (exportFn: () => Promise<void>) => void;
     onSnapshotReady?: (snapshotFn: () => string) => void;
+    /** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
     onTooWide?: (tooWide: boolean) => void;
+    /** The plate's print fit under `limits` on `bed` (plateFit), after every rebuild; null for empty text. */
+    onFit?: (fit: PlateFit | null) => void;
+    limits?: PlateLimits;
+    bed?: Bed;
     /** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
      *  this package's fonts/ folder; the default expects them at /fonts/. */
     fontUrl?: (file: string) => string;

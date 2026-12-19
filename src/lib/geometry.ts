@@ -45,6 +45,16 @@ export type Nameplate = {
 	tooWide: boolean;
 };
 
+/** Footprint of a built plate at site size, mm: x = length, y = height (what sitePlate reports as siteSize). */
+export function nameplateSizeMm(plate: Nameplate): { x: number; y: number } {
+	const box = new THREE.Box3();
+	for (const g of [plate.text, ...plate.supports, plate.base]) {
+		g.computeBoundingBox();
+		box.union(g.boundingBox!);
+	}
+	return { x: (box.max.x - box.min.x) * UNIT_MM, y: (box.max.y - box.min.y) * UNIT_MM };
+}
+
 function getShapeBounds(shape: THREE.Shape) {
 	const points = shape.getPoints();
 	let minX = Infinity,

@@ -9,7 +9,7 @@ browser preview and builds the printed mesh, so what a customer previews is what
 From a git tag (no registry, no token):
 
 ```json
-"@joyautomation/nameplate": "github:joyautomation/nameplate#v0.1.0"
+"@joyautomation/nameplate": "github:joyautomation/nameplate#v0.2.0"
 ```
 
 Peer dependencies: `three` (^0.181, which pins the geometry) and `opentype.js` (^1.3.4); `svelte` (^5) only
@@ -19,7 +19,7 @@ for the preview. opentype.js 1.x ships no types: add `declare module 'opentype.j
 
 | Import | What | Runs in |
 | --- | --- | --- |
-| `@joyautomation/nameplate` | `buildNameplate`, `sitePlate`, `NAMEPLATE_FONTS`, `resolveFontName`, `MAX_WIDTH_MM`, `UNIT_MM`, `PRINT_RULES`, `printFit`, `PLA_BASIC`, `resolveColor` | anywhere |
+| `@joyautomation/nameplate` | `buildNameplate`, `sitePlate`, `NAMEPLATE_FONTS`, `resolveFontName`, `MAX_WIDTH_MM`, `UNIT_MM`, `PRINT_RULES`, `printFit`, `PLATE_LIMITS`, `BEDS`, `plateFit`, `bedAngle`, `nameplateSizeMm`, `PLA_BASIC`, `resolveColor` | anywhere |
 | `@joyautomation/nameplate/fonts` | `fontDir`, `fontPath`, `readFontFile`, `readFontFileSync`: the font bytes from disk | Node |
 | `@joyautomation/nameplate/svelte` | `NameplatePreview` (three.js scene, STL export, snapshot) | browser |
 | `@joyautomation/nameplate/fonts/<file>` | the font files themselves, e.g. for a route or a build step that serves them | — |
@@ -33,6 +33,23 @@ const font = opentype.parse(readFontFileSync(NAMEPLATE_FONTS.Lobster));
 const plate = sitePlate(font, 'Hello'); // mesh in mm, siteSize, tooWide
 const fit = printFit(plate!.siteSize.x, plate!.siteSize.y); // scale, angleDeg, reason
 ```
+
+### Size limits (`plateFit`)
+
+`plateFit(L, h)` sizes a plate whose site-size footprint is L x h mm under `PLATE_LIMITS`: always 1 in (25.4 mm)
+deep, 1.5 to 2.5 in tall (the whole outline, descenders and accents included), at most 15 in long, and on the bed
+(default `BEDS.h2dOneNozzle`, 325 x 320 mm: what one nozzle of a Bambu H2D reaches), diagonally if needed. The scale
+is the usual one (1, or 1.15 for a short word) clamped into the range the limits allow. A text too long to fit
+15 in at 1.5 in tall is refused (`{ ok: false, why: 'too_long' }`). 15 x 2.5 in fits the H2D only at about 44 deg.
+
+```ts
+const fit = plateFit(plate!.siteSize.x, plate!.siteSize.y);
+if (fit.ok) console.log(fit.scale, fit.mm, fit.angleDeg, fit.reason);
+```
+
+The limits are opt-in: `printFit`, `PRINT_RULES` and `MAX_WIDTH_MM` (and the preview's `onTooWide`) keep the older
+rule (300 mm site width, 300 x 320 bed) for callers that have not moved. The preview reports `plateFit` through
+`onFit` (props `limits` and `bed` override the defaults).
 
 The preview fetches fonts in the browser from `fontUrl(file)`, which defaults to `/fonts/${file}`. Serve the files
 in this package's `fonts/` folder there, or pass a `fontUrl` that points where you do serve them.
