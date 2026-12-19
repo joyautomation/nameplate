@@ -6,11 +6,18 @@ import {
 	buildNameplate,
 	nameplateSizeMm,
 	NAMEPLATE_FONTS,
+	capHeightRatio,
+	letterHeightMm,
 	PLATE_LIMITS,
 	plateFit,
+	SHORT_LETTER_HINT,
+	SHORT_LETTER_MM,
+	shortLetters,
+	SITE_EM_MM,
 	sitePlate
 } from '../src/lib/index.js';
 import { readFontFileSync } from '../src/lib/fonts.js';
+import { plateFit as plateFitV030 } from './plate-fit-v0.3.0.js';
 
 const font = (name: string) => opentype.parse(readFontFileSync(NAMEPLATE_FONTS[name]));
 const IN = 25.4;
@@ -89,10 +96,10 @@ describe('plateFit', () => {
 		expect(plateFit(230, 40)).toMatchObject({ ok: true, scale: 1, reason: 'site size' });
 	});
 
-	it('never prints a longer site plate shorter (no step at 230 mm or 381 mm)', () => {
+	it.each([30, 80, 130])('never prints a longer site plate shorter (no step at 230 mm or 381 mm; h %s mm)', (h) => {
 		let last = 0;
 		for (let L = 20; L <= 1200; L += 0.5) {
-			const f = plateFit(L, 30);
+			const f = plateFit(L, h);
 			expect(f.ok).toBe(true);
 			if (!f.ok) continue;
 			expect(f.mm[0]).toBeGreaterThanOrEqual(last - 1e-9);
@@ -114,30 +121,70 @@ describe('plateFit', () => {
 			expect(inside(cut.mm[0], cut.mm[1], cut.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
 			expect(bedAngle(cut.mm[0] * 1.01, cut.mm[1] * 1.01, BEDS.h2dOneNozzle)).toBeNull();
 		}
-		// 150 x 330 does not fit even at 1x: refused, not shrunk
-		expect(plateFit(150, 330)).toEqual({ ok: false, why: 'too_big', mm: [150, 330] });
+		// 150 x 330 does not fit even at 1x: shrunk until it fits (#444), not refused
+		const tall = plateFit(150, 330);
+		expect(tall).toMatchObject({ ok: true, reason: 'too tall' });
+		expect(tall.scale).toBeLessThan(1);
+		expect(inside(tall.mm[0], tall.mm[1], tall.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
+		expect(bedAngle(tall.mm[0] * 1.01, tall.mm[1] * 1.01, BEDS.h2dOneNozzle)).toBeNull();
 	});
 
-	it('takes 15 x 2.5 in diagonally on one H2D nozzle; a plate too tall at 381 mm is refused', () => {
+	it('takes 15 x 2.5 in diagonally on one H2D nozzle; a plate too tall at 381 mm is shrunk until it fits', () => {
 		const f = plateFit(15 * IN, 2.5 * IN);
-		expect(f.ok).toBe(true);
-		if (!f.ok) return;
 		expect(f.scale).toBe(1);
 		expect(f.angleDeg).toBeGreaterThan(40);
 		expect(f.angleDeg).toBeLessThan(50);
 		expect(inside(f.mm[0], f.mm[1], f.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
 		expect(bedAngle(f.mm[0], f.mm[1], BEDS.a1Mini)).toBeNull();
-		// the tallest plate at 381 mm wide that fits
+		// the tallest plate at 381 mm wide that fits as it is
 		let hMax = 63.5;
 		while (bedAngle(381, hMax + 0.1, BEDS.h2dOneNozzle) !== null) hMax += 0.1;
 		expect(hMax).toBeGreaterThan(63.5);
 		expect(hMax).toBeLessThan(70);
-		expect(plateFit(381, hMax)).toMatchObject({ ok: true, scale: 1 });
-		expect(plateFit(381, hMax + 0.2)).toMatchObject({ ok: false, why: 'too_big' });
-		// a long name shrunk to 381 mm is refused the same way when it is still too tall there
+		expect(plateFit(381, hMax)).toMatchObject({ ok: true, scale: 1, reason: 'site size' });
+		const over = plateFit(381, hMax + 0.2);
+		expect(over).toMatchObject({ ok: true, reason: 'too tall' });
+		expect(over.scale).toBeLessThan(1);
+		expect(over.scale).toBeGreaterThan(0.99);
+		expect(inside(over.mm[0], over.mm[1], over.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
+		// a long name shrunk to 381 mm and still too tall there shrinks further, below 381 mm
 		const long = plateFit(600, 120); // 381 x 76.2 at 381 mm
-		expect(long).toMatchObject({ ok: false, why: 'too_big' });
-		if (!long.ok) expect(long.mm[0]).toBeCloseTo(381);
+		expect(long).toMatchObject({ ok: true, reason: 'too tall' });
+		expect(long.mm[0]).toBeLessThan(381);
+		expect(inside(long.mm[0], long.mm[1], long.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
+	});
+
+	it('never refuses, never prints over 381 mm or 1.5x, always fits the bed (L 5-1200 mm, h 5-340 mm)', () => {
+		for (let L = 5; L <= 1200; L += 7.3) {
+			for (let h = 5; h <= 340; h += 4.1) {
+				const f = plateFit(L, h);
+				expect(f.ok).toBe(true);
+				expect(f.mm[0]).toBeLessThanOrEqual(381 + 1e-6);
+				expect(f.scale).toBeLessThanOrEqual(1.5 + 1e-9);
+				expect(f.scale).toBeGreaterThan(0);
+				expect(inside(f.mm[0], f.mm[1], f.angleDeg, BEDS.h2dOneNozzle, 3 - 1e-6), `${L} x ${h}`).toBe(true);
+			}
+		}
+	});
+
+	it('keeps every plate v0.3.0 accepted at the same scale, angle and reason (stored orders and the worker rely on it)', () => {
+		let accepted = 0;
+		let refused = 0;
+		for (let L = 5; L <= 1200; L += 3.7) {
+			for (let h = 5; h <= 340; h += 2.9) {
+				const was = plateFitV030(L, h);
+				const now = plateFit(L, h);
+				if (!was.ok) {
+					refused++;
+					expect(now.reason).toBe('too tall');
+					continue;
+				}
+				accepted++;
+				expect(now).toEqual(was);
+			}
+		}
+		expect(accepted).toBeGreaterThan(1000);
+		expect(refused).toBeGreaterThan(1000);
 	});
 
 	it('refuses a forced scale above the width or the bed', () => {
@@ -154,13 +201,49 @@ describe('plateFit', () => {
 			for (const t of texts) {
 				const p = sitePlate(ot, t)!;
 				const fit = plateFit(p.siteSize.x, p.siteSize.y);
-				expect(fit.ok, `${t} in ${f}`).toBe(true); // none of these is too tall for the bed
-				if (!fit.ok) continue;
+				expect(fit.reason, `${t} in ${f}`).not.toBe('too tall'); // none of these is too tall for the bed
 				expect(fit.mm[0]).toBeLessThanOrEqual(381 + 1e-6);
 				expect(fit.scale).toBeLessThanOrEqual(1.5 + 1e-9);
 				expect(inside(fit.mm[0], fit.mm[1], fit.angleDeg, BEDS.h2dOneNozzle, 3)).toBe(true);
 			}
 		}
+	});
+});
+
+describe('short letters (James #444: warn, never refuse)', () => {
+	const fitOf = (f: string, t: string) => {
+		const ot = font(f);
+		const p = sitePlate(ot, t)!;
+		const fit = plateFit(p.siteSize.x, p.siteSize.y);
+		const letterMm = letterHeightMm(ot, fit.scale);
+		return { fit, letterMm, warn: shortLetters(fit, letterMm) };
+	};
+
+	it('measures the capitals: the em is 2 in at site size; Lobster capitals are 0.75 em', () => {
+		expect(SITE_EM_MM).toBeCloseTo(50.8, 9);
+		expect(capHeightRatio(font('Lobster'))).toBeCloseTo(0.75, 3);
+		expect(letterHeightMm(font('Lobster'), 1)).toBeCloseTo(38.1, 1);
+		expect(letterHeightMm(font('Lobster'), 0.5)).toBeCloseTo(19.05, 1);
+		// a font object without an H falls back to OS/2, then 0.7
+		expect(capHeightRatio({ unitsPerEm: 1000, charToGlyph: () => ({ index: 0 }), tables: { os2: { sCapHeight: 650 } } })).toBe(0.65);
+		expect(capHeightRatio({ unitsPerEm: 1000, charToGlyph: () => ({ index: 0 }), tables: {} })).toBe(0.7);
+		expect(SHORT_LETTER_MM).toBe(25.4);
+		expect(SHORT_LETTER_HINT).toMatch(/Single words tend to produce better results/);
+	});
+
+	it('warns for a phrase shrunk to fit the bed and for long text with small capitals, not for a name', () => {
+		const hb = fitOf('Pacifico', 'Happy Birthday!!'); // refused by v0.3.0
+		expect(hb.fit.reason).toBe('too tall');
+		expect(hb.warn).toBe(true);
+		expect(fitOf('Pacifico', 'WWWWWWWWWWWWWWWWWWWW').warn).toBe(true); // capitals about 13 mm
+		for (const [f, t] of [['Lobster', 'Cody'], ['Pacifico', 'Ågjy'], ['Roboto', 'Mrs. Keilman'], ['Bangers', 'Nyree']]) {
+			const r = fitOf(f, t);
+			expect(r.warn, `${t} in ${f}: ${r.letterMm.toFixed(1)} mm`).toBe(false);
+			expect(r.letterMm).toBeGreaterThanOrEqual(SHORT_LETTER_MM);
+		}
+		expect(shortLetters({ reason: 'max length' }, 25.3)).toBe(true);
+		expect(shortLetters({ reason: 'max length' }, 25.4)).toBe(false);
+		expect(shortLetters({ reason: 'too tall' }, 40)).toBe(true);
 	});
 });
 

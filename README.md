@@ -43,17 +43,21 @@ deep, at most 15 in (381 mm) wide, with no height limit, as long as it fits the 
 - A plate over 381 mm long is shrunk to 381 mm (reason `'max length'`).
 - A short word (under 230 mm at site size) is scaled up toward 230 mm, at most 1.5x (`'short word'`). Printed length
   never falls as the site length grows. The boost gives way to the bed (`'bed'`), never below 1x.
-- A plate that does not fit the bed at its width (site size, or shrunk to 381 mm) is refused:
-  `{ ok: false, why: 'too_big', mm }`. At 381 mm wide that is a plate over about 66 mm tall. 15 x 2.5 in fits the H2D
-  only at about 44 deg.
+- A plate that does not fit the bed at its width (site size, or shrunk to 381 mm) is shrunk until it fits
+  (`'too tall'`), never refused (v0.4.0; v0.3.0 refused it). At 381 mm wide that is a plate over about 66 mm tall.
+  15 x 2.5 in fits the H2D only at about 44 deg. Every plate v0.3.0 accepted keeps its scale and angle.
+- There is no minimum letter height. Designers warn instead: `letterHeightMm(otFont, fit.scale)` is how tall the
+  capitals print, and `shortLetters(fit, letterMm)` is true under `SHORT_LETTER_MM` (1 in) or for a `'too tall'`
+  plate. Show `SHORT_LETTER_HINT` ("Single words tend to produce better results").
 
 ```ts
 const fit = plateFit(plate!.siteSize.x, plate!.siteSize.y);
-if (fit.ok) console.log(fit.scale, fit.mm, fit.angleDeg, fit.reason);
+console.log(fit.scale, fit.mm, fit.angleDeg, fit.reason);
+const warn = shortLetters(fit, letterHeightMm(font, fit.scale));
 ```
 
 The limits are opt-in: `printFit`, `PRINT_RULES` and `MAX_WIDTH_MM` (and the preview's `onTooWide`) keep the older
-rule (300 mm site width, 300 x 320 bed) for callers that have not moved. The preview reports `plateFit` through
+rule (300 mm site width, 300 x 320 bed) for callers that have not moved. The preview reports `plateFit` (with `letterMm` and `shortLetters`) through
 `onFit` (props `limits` and `bed` override the defaults) and, with `onFit`, draws the plate as printed: length and
 height scaled by the fit, depth kept at 1 in (`asPrinted` turns this on or off). Its STL export stays at site size.
 

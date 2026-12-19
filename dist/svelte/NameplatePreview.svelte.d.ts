@@ -1,4 +1,4 @@
-import { type PlateFit, type PlateLimits } from '../limits.js';
+import { type PlateLimits, type PreviewFit } from '../limits.js';
 import type { Bed } from '../fit.js';
 import '@fontsource/lobster';
 import '@fontsource/permanent-marker';
@@ -17,8 +17,9 @@ type $$ComponentProps = {
     onSnapshotReady?: (snapshotFn: () => string) => void;
     /** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
     onTooWide?: (tooWide: boolean) => void;
-    /** The plate's print fit under `limits` on `bed` (plateFit), after every rebuild; null for empty text. */
-    onFit?: (fit: PlateFit | null) => void;
+    /** The plate's print fit under `limits` on `bed` (plateFit) with its printed letter height and whether the
+     *  designer should warn (shortLetters), after every rebuild; null for empty text. */
+    onFit?: (fit: PreviewFit | null) => void;
     limits?: PlateLimits;
     bed?: Bed;
     /** Draw the plate as printed: length and height scaled by the print fit, depth kept at 1 in. Default: on when
