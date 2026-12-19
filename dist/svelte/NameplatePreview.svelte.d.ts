@@ -21,6 +21,9 @@ type $$ComponentProps = {
     onFit?: (fit: PlateFit | null) => void;
     limits?: PlateLimits;
     bed?: Bed;
+    /** Draw the plate as printed: length and height scaled by the print fit, depth kept at 1 in. Default: on when
+     *  onFit is given. Only the drawing (and the snapshot) changes; exportSTL still writes the site-size plate. */
+    asPrinted?: boolean;
     /** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
      *  this package's fonts/ folder; the default expects them at /fonts/. */
     fontUrl?: (file: string) => string;

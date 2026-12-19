@@ -1,10 +1,11 @@
-// Size limits for a nameplate plate (Things with Words, James 12-19):
+// Size rule for a nameplate plate (Things with Words, James 12-19, v2):
 //  - always 1 in (25.4 mm) deep: geometry.ts builds every plate at that depth, scaling never touches it
-//  - 1.5 to 2.5 in (38.1-63.5 mm) tall: the whole outline, accents and descenders included
-//  - at most 15 in (381 mm) long
-//  - fits the bed, laid diagonally if it has to. The default bed is the area ONE nozzle of a Bambu H2D reaches
-//    (325 x 320 mm, Bambu Studio's extruder_printable_area): a one-colour plate prints with one nozzle. The full
-//    350 x 320 bed is reachable only by both nozzles together. 15 x 2.5 in fits that area only diagonally (~44 deg).
+//  - at most 15 in (381 mm) wide (the plate's length): a longer plate is shrunk to 381 mm
+//  - no height limit: a plate only has to fit the printer. The default bed is the area ONE nozzle of a Bambu H2D
+//    reaches (325 x 320 mm, Bambu Studio's extruder_printable_area), laid diagonally if it has to. A plate too tall
+//    to fit there at its width is refused.
+//  - short words (under 230 mm long at site size) are scaled up toward 230 mm, at most 1.5x: the boost gives way
+//    to the bed, never below 1x.
 //
 // Opt-in: printFit and MAX_WIDTH_MM (fit.ts, geometry.ts) keep the older rule for callers that have not moved.
 
@@ -12,19 +13,21 @@ import type { Bed } from './fit.js';
 
 export type PlateLimits = {
 	depthMm: number;
-	minHeightMm: number;
-	maxHeightMm: number;
 	maxLengthMm: number;
 	/** kept clear at each bed edge */
 	bedMarginMm: number;
+	/** a plate shorter than this at site size is a short word: scaled up toward this length */
+	shortBelowMm: number;
+	/** the most a short word is scaled up */
+	maxShortScale: number;
 };
 
 export const PLATE_LIMITS: PlateLimits = {
 	depthMm: 25.4,
-	minHeightMm: 1.5 * 25.4,
-	maxHeightMm: 2.5 * 25.4,
 	maxLengthMm: 15 * 25.4,
-	bedMarginMm: 3
+	bedMarginMm: 3,
+	shortBelowMm: 230,
+	maxShortScale: 1.5
 };
 
 /** Printable areas, in mm. */
@@ -62,25 +65,23 @@ export type PlateFit =
 			mm: [number, number];
 			/** rotate the plate this much on `bed`; 0 = straight */
 			angleDeg: number;
-			/** what decided the scale */
-			reason: 'site size' | 'short word' | 'min height' | 'max height' | 'max length' | 'bed';
+			/** what decided the scale: 'bed' = a short word's boost cut back so it fits the bed */
+			reason: 'site size' | 'short word' | 'max length' | 'bed';
 	  }
 	| {
 			ok: false;
-			/** too_long: at the minimum height the plate is longer than maxLengthMm (or than the bed takes) */
-			why: 'too_long';
-			/** the printed length at the minimum height, mm */
-			lengthAtMinHeightMm: number;
+			/** too_big: at its width (site size, or shrunk to maxLengthMm) the plate fits the bed at no angle */
+			why: 'too_big';
+			/** the footprint that does not fit, mm: [length, height] */
+			mm: [number, number];
 	  };
 
-/** Short words are scaled up a little so they feel substantial (as printFit does). */
-const SMALL_BELOW_MM = 230;
-const SMALL_SCALE = 1.15;
-
 /**
- * Scale and plate angle for a plate whose site-size footprint is L x h mm, within `limits` and on `bed`. The scale
- * is the usual one (1, or 1.15 for a short word) clamped into the range the limits allow; when no scale satisfies
- * them all (a long text in a short font), the plate is refused. `override` forces a scale and throws outside the range.
+ * Scale and plate angle for a plate whose site-size footprint is L x h mm, within `limits` and on `bed`.
+ * The scale is 1, or maxLengthMm / L for a plate longer than that. A short word is scaled up toward shortBelowMm
+ * long, at most maxShortScale, and only as far as the bed takes it. The bed never shrinks a plate below that: if it
+ * does not fit there, the plate is refused. Printed length never falls as the site length grows.
+ * `override` forces a scale and throws above the width or the bed.
  */
 export function plateFit(
 	L: number,
@@ -92,34 +93,27 @@ export function plateFit(
 	const bed = opts.bed ?? BEDS.h2dOneNozzle;
 	const m = lim.bedMarginMm;
 	const bedMax = Math.max(...ANGLES.map((a) => scaleAt(L, h, a, bed, m)));
-
-	const lo = lim.minHeightMm / h;
-	const caps: [number, 'max height' | 'max length' | 'bed'][] = [
-		[lim.maxHeightMm / h, 'max height'],
-		[lim.maxLengthMm / L, 'max length'],
-		[bedMax, 'bed']
-	];
-	const [hi, hiReason] = caps.reduce((a, b) => (b[0] < a[0] ? b : a));
-	if (lo > hi + 1e-9) return { ok: false, why: 'too_long', lengthAtMinHeightMm: L * lo };
+	const widthMax = lim.maxLengthMm / L;
 
 	let scale: number;
 	let reason: Extract<PlateFit, { ok: true }>['reason'];
 	if (opts.override !== undefined) {
 		scale = opts.override;
 		reason = 'site size';
-		if (!(scale >= lo - 1e-9 && scale <= hi + 1e-9))
-			throw new Error(`scale ${scale} is outside ${lo.toFixed(3)}-${hi.toFixed(3)} for a ${L.toFixed(1)} x ${h.toFixed(1)} mm plate`);
+		const hi = Math.min(widthMax, bedMax);
+		if (!(scale > 0 && scale <= hi + 1e-9))
+			throw new Error(`scale ${scale} is outside 0-${hi.toFixed(3)} for a ${L.toFixed(1)} x ${h.toFixed(1)} mm plate`);
 	} else {
-		const small = L < SMALL_BELOW_MM;
-		scale = small ? SMALL_SCALE : 1;
-		reason = small ? 'short word' : 'site size';
-		if (scale > hi) {
-			scale = hi;
-			reason = hiReason;
-		}
-		if (scale < lo) {
-			scale = lo;
-			reason = 'min height';
+		const base = Math.min(1, widthMax);
+		if (bedMax < base - 1e-9) return { ok: false, why: 'too_big', mm: [L * base, h * base] };
+		scale = base;
+		reason = base < 1 ? 'max length' : 'site size';
+		if (L < lim.shortBelowMm) {
+			const boost = Math.min(lim.maxShortScale, lim.shortBelowMm / L, widthMax);
+			if (boost > scale) {
+				scale = Math.min(boost, bedMax);
+				reason = scale < boost - 1e-9 ? 'bed' : 'short word';
+			}
 		}
 	}
 	const angleDeg = ANGLES.find((a) => scaleAt(L, h, a, bed, m) >= scale - 1e-9) ?? 0;

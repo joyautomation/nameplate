@@ -29,6 +29,7 @@
 		onFit,
 		limits,
 		bed,
+		asPrinted,
 		fontUrl = (file: string) => `/fonts/${file}`
 	}: {
 		text: string;
@@ -43,6 +44,9 @@
 		onFit?: (fit: PlateFit | null) => void;
 		limits?: PlateLimits;
 		bed?: Bed;
+		/** Draw the plate as printed: length and height scaled by the print fit, depth kept at 1 in. Default: on when
+		 *  onFit is given. Only the drawing (and the snapshot) changes; exportSTL still writes the site-size plate. */
+		asPrinted?: boolean;
 		/** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
 		 *  this package's fonts/ folder; the default expects them at /fonts/. */
 		fontUrl?: (file: string) => string;
@@ -117,6 +121,10 @@
 		const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
 		scene.add(ambientLight);
 
+		// Holds text and base; scaled (x, y only) to the printed size when asPrinted. exportSTL clones the children,
+		// not this group, so the export keeps site size.
+		const plateGroup = new THREE.Group();
+		scene.add(plateGroup);
 		let textGroup: THREE.Group | null = null;
 		let nameplateMesh: THREE.Mesh | null = null;
 		let currentFont: any = null;
@@ -231,11 +239,11 @@
 
 		async function updateScene() {
 			if (textGroup) {
-				scene.remove(textGroup);
+				plateGroup.remove(textGroup);
 				textGroup = null;
 			}
 			if (nameplateMesh) {
-				scene.remove(nameplateMesh);
+				plateGroup.remove(nameplateMesh);
 				nameplateMesh = null;
 			}
 			activeMaterials = [];
@@ -252,10 +260,14 @@
 			const plate = buildNameplate(otFont, text);
 			if (!plate) return;
 			onTooWide?.(plate.tooWide);
-			if (onFit) {
+			let printScale = 1;
+			if (onFit || asPrinted) {
 				const size = nameplateSizeMm(plate);
-				onFit(plateFit(size.x, size.y, { limits, bed }));
+				const fit = plateFit(size.x, size.y, { limits, bed });
+				onFit?.(fit);
+				if (fit.ok && (asPrinted ?? !!onFit)) printScale = fit.scale;
 			}
+			plateGroup.scale.set(printScale, printScale, 1);
 
 			const textMaterial = createMaterial();
 			activeMaterials.push(textMaterial);
@@ -264,13 +276,13 @@
 				remapUVsForRidges(geometry);
 				textGroup.add(new THREE.Mesh(geometry, textMaterial));
 			}
-			scene.add(textGroup);
+			plateGroup.add(textGroup);
 
 			remapUVsForRidges(plate.base);
 			const baseMaterial = createMaterial();
 			activeMaterials.push(baseMaterial);
 			nameplateMesh = new THREE.Mesh(plate.base, baseMaterial);
-			scene.add(nameplateMesh);
+			plateGroup.add(nameplateMesh);
 		}
 
 		updateScene();
@@ -314,6 +326,8 @@
 				return;
 			}
 
+			// Clones carry the scene's world matrices (plateGroup's print scale): recompute them from exportGroup.
+			exportGroup.updateMatrixWorld(true);
 			const exporter = new STLExporter();
 			const stlString = exporter.parse(exportGroup, { binary: false });
 			const blob = new Blob([stlString], { type: 'application/octet-stream' });
