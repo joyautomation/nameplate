@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { NameplatePreview } from '../src/lib/svelte/index.js';
 import type { PreviewFit } from '../src/lib/index.js';
@@ -82,56 +83,27 @@ describe('NameplatePreview', () => {
 	});
 
 	it('draws the plate as printed (a short word 1.5x longer), and not when asPrinted is false', async () => {
-		/** Width in pixels of the red plate in a snapshot (the wood table is far less red). */
-		async function drawnWidth(snapshot: () => string) {
-			const img = new Image();
-			img.src = snapshot();
-			await img.decode();
-			const c = document.createElement('canvas');
-			c.width = img.width;
-			c.height = img.height;
-			const ctx = c.getContext('2d')!;
-			ctx.drawImage(img, 0, 0);
-			const px = ctx.getImageData(0, 0, c.width, c.height).data;
-			let lo = c.width,
-				hi = -1;
-			for (let y = 0; y < c.height; y++)
-				for (let x = 0; x < c.width; x++) {
-					const i = (y * c.width + x) * 4;
-					if (px[i] - px[i + 1] > 60) {
-						lo = Math.min(lo, x);
-						hi = Math.max(hi, x);
-					}
-				}
-			return hi - lo;
-		}
+		// The camera frames whatever it is given, so pixels do not show the scale: read it off the plate's group.
+		const add = vi.spyOn(THREE.Scene.prototype, 'add');
 		async function mount(asPrinted: boolean) {
-			const host = document.createElement('div');
-			host.style.cssText = 'width: 800px; height: 400px';
-			document.body.appendChild(host);
+			add.mockClear();
 			const fits: (PreviewFit | null)[] = [];
-			let snapshot: (() => string) | null = null;
 			render(NameplatePreview, {
-				target: host,
-				props: {
-					text: 'Al',
-					font: 'Roboto',
-					colorHex: '#d94f4f',
-					asPrinted,
-					onFit: (f: PreviewFit | null) => fits.push(f),
-					onSnapshotReady: (fn: () => string) => (snapshot = fn)
-				}
+				text: 'Al',
+				font: 'Roboto',
+				colorHex: '#d94f4f',
+				asPrinted,
+				onFit: (f: PreviewFit | null) => fits.push(f)
 			});
 			await expect.poll(() => fits.length, { timeout: 10000 }).toBeGreaterThan(0);
-			const fit = fits.at(-1)!;
-			expect(fit).toMatchObject({ ok: true, scale: 1.5, reason: 'short word' });
-			return drawnWidth(snapshot!);
+			expect(fits.at(-1)).toMatchObject({ ok: true, scale: 1.5, reason: 'short word' });
+			const plate = add.mock.calls.flat().find((o) => o instanceof THREE.Group)!;
+			await expect.poll(() => plate.children.length, { timeout: 10000 }).toBeGreaterThan(0);
+			return plate.scale.toArray();
 		}
-		const site = await mount(false);
-		const printed = await mount(true);
-		expect(site).toBeGreaterThan(20);
-		expect(printed / site).toBeGreaterThan(1.35);
-		expect(printed / site).toBeLessThan(1.65);
+		expect(await mount(false)).toEqual([1, 1, 1]);
+		expect(await mount(true)).toEqual([1.5, 1.5, 1]);
+		add.mockRestore();
 	});
 
 	it('exports the STL at site size even while drawing the plate as printed', async () => {
