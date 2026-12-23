@@ -106,6 +106,21 @@ describe('NameplatePreview', () => {
 		add.mockRestore();
 	});
 
+	it('builds a translucent plate from see-through material, and only one after quick changes', async () => {
+		const add = vi.spyOn(THREE.Scene.prototype, 'add');
+		const props = { text: 'Al', font: 'Roboto', colorHex: '#d94f4f', translucent: true };
+		const { rerender } = render(NameplatePreview, props);
+		const plate = add.mock.calls.flat().find((o) => o instanceof THREE.Group)!;
+		// Changed again before the first font has loaded: the overtaken build must add nothing.
+		await rerender({ ...props, font: 'Lobster' });
+		await expect.poll(() => plate.children.length, { timeout: 10000 }).toBe(2);
+		await new Promise((r) => setTimeout(r, 500));
+		expect(plate.children.length).toBe(2);
+		const mesh = plate.children.find((o) => o instanceof THREE.Mesh) as THREE.Mesh;
+		expect(mesh.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+		add.mockRestore();
+	});
+
 	it('exports the STL at site size even while drawing the plate as printed', async () => {
 		/** x extent of an ASCII STL. */
 		const xExtent = (stl: string) => {

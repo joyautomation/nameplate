@@ -109,8 +109,8 @@
 
 		// Studio environment map for realistic PBR reflections
 		const pmremGenerator = new THREE.PMREMGenerator(renderer);
-		const envTexture = pmremGenerator.fromScene(new RoomEnvironment()).texture;
-		scene.environment = envTexture;
+		const envTarget = pmremGenerator.fromScene(new RoomEnvironment());
+		scene.environment = envTarget.texture;
 		scene.environmentIntensity = 0.3;
 		pmremGenerator.dispose();
 
@@ -152,18 +152,17 @@
 		wood.rotation = Math.PI / 5; // the grain runs across the table at a slant
 
 		/** Put the table under the plate, size light and shadow to it, and set the camera's distance to frame it,
-		 *  keeping the direction the viewer has turned to. */
-		function frame() {
+		 *  keeping the direction the viewer has turned to and `zoom` times the framing distance. */
+		let framedDistance = 0;
+		function frame(zoom = 1) {
+			// A hidden container has no shape: framing to it would leave the camera at NaN for good.
+			if (!container.clientWidth || !container.clientHeight) return;
 			plateGroup.updateMatrixWorld(true);
 			const box = new THREE.Box3().setFromObject(plateGroup);
 			if (box.isEmpty()) return;
 			const size = box.getSize(new THREE.Vector3());
 			const centre = box.getCenter(new THREE.Vector3());
 			const span = Math.max(size.x, size.y * 2);
-
-			table.position.set(centre.x, box.min.y - 0.002, centre.z);
-			table.scale.setScalar(span * 30);
-			wood.repeat.setScalar((span * 30) / WOOD_TILE);
 
 			keyLight.position.copy(centre).add(new THREE.Vector3(-0.6, 1, -0.25).multiplyScalar(span * 2));
 			keyLight.target.position.copy(centre);
@@ -179,9 +178,15 @@
 			const distance =
 				Math.max(size.x / (2 * half * perspectiveCamera.aspect), (size.y + size.z) / (2 * half)) * 1.2 +
 				size.z / 2;
+			framedDistance = distance;
+			// Big enough that its edge stays out of view when zoomed all the way out, on tall screens too.
+			const tableSize = Math.max(span * 30, distance * 10);
+			table.position.set(centre.x, box.min.y - 0.002, centre.z);
+			table.scale.setScalar(tableSize);
+			wood.repeat.setScalar(tableSize / WOOD_TILE);
 			const direction = perspectiveCamera.position.clone().sub(controls.target).normalize();
 			controls.target.copy(centre);
-			perspectiveCamera.position.copy(centre).addScaledVector(direction, distance);
+			perspectiveCamera.position.copy(centre).addScaledVector(direction, distance * zoom);
 			controls.minDistance = distance * 0.4;
 			controls.maxDistance = distance * 2.5;
 			controls.update();
@@ -331,7 +336,15 @@
 			}
 		}
 
-		async function updateScene() {
+		/** Take the drawn plate out of the scene and free what it holds on the GPU. */
+		function clearPlate() {
+			for (const part of [textGroup, nameplateMesh]) {
+				part?.traverse((o) => {
+					if (o instanceof THREE.Mesh) o.geometry.dispose();
+				});
+			}
+			for (const material of activeMaterials) material.dispose();
+			activeMaterials = [];
 			if (textGroup) {
 				plateGroup.remove(textGroup);
 				textGroup = null;
@@ -340,7 +353,14 @@
 				plateGroup.remove(nameplateMesh);
 				nameplateMesh = null;
 			}
-			activeMaterials = [];
+		}
+
+		// Counts builds: one that was overtaken while its font loaded is dropped.
+		let latestBuild = 0;
+
+		async function updateScene() {
+			const build = ++latestBuild;
+			clearPlate();
 
 			if (!text) {
 				onTooWide?.(false);
@@ -349,7 +369,7 @@
 			}
 
 			const otFont = await loadFont(font);
-			if (!otFont) return;
+			if (build !== latestBuild || !otFont) return;
 
 			const plate = buildNameplate(otFont, text);
 			if (!plate) return;
@@ -389,8 +409,9 @@
 		updateScene();
 
 		// Animation loop
+		let animationFrame = 0;
 		function animate() {
-			requestAnimationFrame(animate);
+			animationFrame = requestAnimationFrame(animate);
 			controls.update();
 			renderer.render(scene, perspectiveCamera);
 		}
@@ -398,11 +419,13 @@
 
 		// Handle resize
 		function handleResize() {
+			if (!container.clientWidth || !container.clientHeight) return;
+			const zoom = framedDistance ? perspectiveCamera.position.distanceTo(controls.target) / framedDistance : 1;
 			const newAspect = container.clientWidth / container.clientHeight;
 			perspectiveCamera.aspect = newAspect;
 			perspectiveCamera.updateProjectionMatrix();
 			renderer.setSize(container.clientWidth, container.clientHeight);
-			frame();
+			frame(zoom);
 		}
 		window.addEventListener('resize', handleResize);
 
@@ -488,6 +511,15 @@
 			updateMaterialFn = null;
 			window.removeEventListener('resize', handleResize);
 			resizeObserver.disconnect();
+			cancelAnimationFrame(animationFrame);
+			latestBuild++; // a build still waiting for its font adds nothing
+			clearPlate();
+			table.geometry.dispose();
+			tableMaterial.dispose();
+			envTarget.dispose();
+			ridgeNormalMap?.dispose();
+			ridgeNormalMap = null;
+			keyLight.dispose();
 			wood.dispose();
 			renderer.dispose();
 			controls.dispose();
