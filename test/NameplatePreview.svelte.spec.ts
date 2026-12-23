@@ -82,7 +82,7 @@ describe('NameplatePreview', () => {
 	});
 
 	it('draws the plate as printed (a short word 1.5x longer), and not when asPrinted is false', async () => {
-		/** Width in pixels of what is drawn, in a snapshot. */
+		/** Width in pixels of the red plate in a snapshot (the wood table is far less red). */
 		async function drawnWidth(snapshot: () => string) {
 			const img = new Image();
 			img.src = snapshot();
@@ -98,7 +98,7 @@ describe('NameplatePreview', () => {
 			for (let y = 0; y < c.height; y++)
 				for (let x = 0; x < c.width; x++) {
 					const i = (y * c.width + x) * 4;
-					if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) > 30) {
+					if (px[i] - px[i + 1] > 60) {
 						lo = Math.min(lo, x);
 						hi = Math.max(hi, x);
 					}
