@@ -31,7 +31,8 @@
 		limits,
 		bed,
 		asPrinted,
-		fontUrl = (file: string) => `/fonts/${file}`
+		fontUrl = (file: string) => `/fonts/${file}`,
+		woodUrl
 	}: {
 		text: string;
 		font: string;
@@ -54,6 +55,8 @@
 		/** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
 		 *  this package's fonts/ folder; the default expects them at /fonts/. */
 		fontUrl?: (file: string) => string;
+		/** The table's picture, if not the package's own oak. */
+		woodUrl?: string;
 	} = $props();
 
 	let container: HTMLDivElement;
@@ -89,7 +92,7 @@
 
 	onMount(() => {
 		const scene = new THREE.Scene();
-		scene.background = new THREE.Color(0xd9c4a2); // the table's colour, should the camera see past it
+		scene.background = new THREE.Color(0xb8a387); // the table's colour, should the camera see past it
 
 		const aspect = container.clientWidth / container.clientHeight;
 		const perspectiveCamera = new THREE.PerspectiveCamera(30, aspect, 0.1, 1000);
@@ -113,7 +116,7 @@
 
 		const controls = new OrbitControls(perspectiveCamera, renderer.domElement);
 		controls.enableDamping = true;
-		controls.maxPolarAngle = Math.PI * 0.47; // never under the table
+		controls.maxPolarAngle = Math.PI * 0.36; // no lower than the first view, so the table's far edge never shows
 
 		// A warm key light from the left, a little behind, casts the shadow forward; the sky/table light fills the rest.
 		const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.4);
@@ -125,51 +128,28 @@
 		scene.add(keyLight, keyLight.target);
 		scene.add(new THREE.HemisphereLight(0xffffff, 0xb59a75, 0.45));
 
-		const table = new THREE.Mesh(
-			new THREE.PlaneGeometry(1, 1),
-			new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.75 })
-		);
+		// A flat wood colour until the picture arrives (and if it never does).
+		const tableMaterial = new THREE.MeshStandardMaterial({ color: 0xb8a387, roughness: 0.75 });
+		const table = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), tableMaterial);
 		table.rotation.x = -Math.PI / 2;
 		table.receiveShadow = true;
 		scene.add(table);
 
-		/** Light oak drawn on a canvas, so the package ships no picture: long wavy grain lines over broad bands. */
-		function woodTexture(): THREE.Texture {
-			const size = 2048;
-			const canvas = document.createElement('canvas');
-			canvas.width = canvas.height = size;
-			const ctx = canvas.getContext('2d')!;
-			let seed = 7; // the same table every time
-			const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-			ctx.fillStyle = '#c8ab80';
-			ctx.fillRect(0, 0, size, size);
-			const line = (colour: string, width: number, y: number, x: number, length: number) => {
-				const phase = rnd() * 7;
-				const wave = 2 + rnd() * 7;
-				ctx.strokeStyle = colour;
-				ctx.lineWidth = width;
-				ctx.beginPath();
-				for (let d = 0; d <= length; d += 32) {
-					const py = y + Math.sin((x + d) / 340 + phase) * wave + (rnd() - 0.5) * 1.5;
-					if (d) ctx.lineTo(x + d, py);
-					else ctx.moveTo(x + d, py);
-				}
-				ctx.stroke();
-			};
-			for (let i = 0; i < 90; i++) {
-				const colour = rnd() < 0.5 ? '228,208,176' : '168,132,92';
-				line(`rgba(${colour},${0.12 + rnd() * 0.2})`, 14 + rnd() * 60, rnd() * size, -100, size + 200);
+		// Oak veneer (textures/LICENSE.txt), one picture per 2 m of table as in the Blender product shots.
+		const WOOD_TILE = 2000 / 63.5; // in preview units of 63.5 mm
+		const wood = new THREE.TextureLoader().load(
+			woodUrl ?? new URL('../textures/oak.jpg', import.meta.url).href,
+			(texture) => {
+				tableMaterial.map = texture;
+				tableMaterial.color.setScalar(1);
+				tableMaterial.needsUpdate = true;
 			}
-			for (let i = 0; i < 900; i++) {
-				const colour = rnd() < 0.7 ? '140,104,68' : '232,214,184';
-				line(`rgba(${colour},${0.08 + rnd() * 0.25})`, 0.8 + rnd() * 3, rnd() * size, rnd() * size - 200, 120 + rnd() * 700);
-			}
-			const texture = new THREE.CanvasTexture(canvas);
-			texture.colorSpace = THREE.SRGBColorSpace;
-			texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-			texture.anisotropy = 8;
-			return texture;
-		}
+		);
+		wood.colorSpace = THREE.SRGBColorSpace;
+		wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+		wood.anisotropy = 8;
+		wood.center.set(0.5, 0.5);
+		wood.rotation = Math.PI / 5; // the grain runs across the table at a slant
 
 		/** Put the table under the plate, size light and shadow to it, and set the camera's distance to frame it,
 		 *  keeping the direction the viewer has turned to. */
@@ -182,10 +162,8 @@
 			const span = Math.max(size.x, size.y * 2);
 
 			table.position.set(centre.x, box.min.y - 0.002, centre.z);
-			table.scale.setScalar(span * 12);
-			const map = (table.material as THREE.MeshStandardMaterial).map!;
-			map.repeat.setScalar(3); // one tile is four plate spans
-			map.offset.set(0.13, 0.29);
+			table.scale.setScalar(span * 30);
+			wood.repeat.setScalar((span * 30) / WOOD_TILE);
 
 			keyLight.position.copy(centre).add(new THREE.Vector3(-0.6, 1, -0.25).multiplyScalar(span * 2));
 			keyLight.target.position.copy(centre);
@@ -510,6 +488,7 @@
 			updateMaterialFn = null;
 			window.removeEventListener('resize', handleResize);
 			resizeObserver.disconnect();
+			wood.dispose();
 			renderer.dispose();
 			controls.dispose();
 		};

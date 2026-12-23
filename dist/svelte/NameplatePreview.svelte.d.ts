@@ -30,6 +30,8 @@ type $$ComponentProps = {
     /** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
      *  this package's fonts/ folder; the default expects them at /fonts/. */
     fontUrl?: (file: string) => string;
+    /** The table's picture, if not the package's own oak. */
+    woodUrl?: string;
 };
 declare const NameplatePreview: import("svelte").Component<$$ComponentProps, {}, "">;
 type NameplatePreview = ReturnType<typeof NameplatePreview>;
