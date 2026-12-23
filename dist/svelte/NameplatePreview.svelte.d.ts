@@ -13,6 +13,8 @@ type $$ComponentProps = {
     font: string;
     colorHex: string;
     roughness?: number;
+    /** Draw the plate as see-through filament tinted colorHex: the table shows through it. */
+    translucent?: boolean;
     onExportSTL?: (exportFn: () => Promise<void>) => void;
     onSnapshotReady?: (snapshotFn: () => string) => void;
     /** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
@@ -28,6 +30,8 @@ type $$ComponentProps = {
     /** URL the browser fetches a font file from (a value of NAMEPLATE_FONTS). The app serves the files in
      *  this package's fonts/ folder; the default expects them at /fonts/. */
     fontUrl?: (file: string) => string;
+    /** The table's picture, if not the package's own oak. */
+    woodUrl?: string;
 };
 declare const NameplatePreview: import("svelte").Component<$$ComponentProps, {}, "">;
 type NameplatePreview = ReturnType<typeof NameplatePreview>;

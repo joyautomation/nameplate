@@ -1,0 +1,2 @@
+oak.jpg: the diffuse map of "Oak Veneer 01" from Poly Haven (https://polyhaven.com), resized to 2048 px and lightened to match the Blender product shots.
+Licence: CC0 1.0 (public domain), https://polyhaven.com/license
