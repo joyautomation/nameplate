@@ -290,7 +290,7 @@
 					thickness: 0.3,
 					attenuationDistance: 0.6,
 					ior: 1.46,
-					roughness: 0.3,
+					roughness: 0.12,
 					metalness: 0,
 					specularIntensity: 0.35,
 					normalMap,
