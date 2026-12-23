@@ -23,6 +23,7 @@
 		font = 'Pacifico',
 		colorHex = '#5b9bd5',
 		roughness = 0.4,
+		translucent = false,
 		onExportSTL,
 		onSnapshotReady,
 		onTooWide,
@@ -36,6 +37,9 @@
 		font: string;
 		colorHex: string;
 		roughness?: number;
+		/** Draw the plate as see-through filament tinted colorHex, in front of a light striped backdrop (on the dark
+		 *  one a see-through plate would only look dark). */
+		translucent?: boolean;
 		onExportSTL?: (exportFn: () => Promise<void>) => void;
 		onSnapshotReady?: (snapshotFn: () => string) => void;
 		/** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
@@ -61,6 +65,7 @@
 	$effect(() => {
 		text;
 		font;
+		translucent; // another kind of material and backdrop: rebuilt
 		if (updateSceneFn) {
 			updateSceneFn();
 		}
@@ -71,6 +76,7 @@
 		colorHex;
 		roughness;
 		if (updateMaterialFn) {
+			// (translucent is handled by the rebuild above)
 			updateMaterialFn();
 		}
 	});
@@ -208,8 +214,50 @@
 			uvAttr.needsUpdate = true;
 		}
 
+		/** Light diagonal stripes: something to see through the plate. */
+		let stripes: THREE.Texture | null = null;
+		function ensureStripes(): THREE.Texture {
+			if (stripes) return stripes;
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 512;
+			const ctx = canvas.getContext('2d')!;
+			ctx.fillStyle = '#f4f2ee';
+			ctx.fillRect(0, 0, 512, 512);
+			ctx.strokeStyle = '#d3cfc7';
+			ctx.lineWidth = 16;
+			for (let x = -512; x <= 512; x += 64) {
+				ctx.beginPath();
+				ctx.moveTo(x, 0);
+				ctx.lineTo(x + 512, 512);
+				ctx.stroke();
+			}
+			stripes = new THREE.CanvasTexture(canvas);
+			stripes.colorSpace = THREE.SRGBColorSpace;
+			return stripes;
+		}
+
+		function tint(material: THREE.MeshPhysicalMaterial) {
+			// The filament colour tints what passes through; a paler surface colour keeps the plate from going opaque.
+			material.attenuationColor.set(colorHex);
+			material.color.set(colorHex).lerp(new THREE.Color(0xffffff), 0.45);
+		}
+
 		function createMaterial(): THREE.MeshStandardMaterial {
 			const normalMap = ensureRidgeNormalMap();
+			if (translucent) {
+				const material = new THREE.MeshPhysicalMaterial({
+					transmission: 0.92,
+					thickness: 0.6,
+					attenuationDistance: 0.7,
+					ior: 1.46,
+					roughness: 0.22,
+					metalness: 0,
+					normalMap,
+					normalScale: new THREE.Vector2(0.6, 0.6)
+				});
+				tint(material);
+				return material;
+			}
 
 			const blendFactor = roughness;
 			const metalness = 0.5 * (1 - blendFactor);
@@ -231,6 +279,10 @@
 			const newColor = new THREE.Color(colorHex);
 
 			for (const mat of activeMaterials) {
+				if (mat instanceof THREE.MeshPhysicalMaterial) {
+					tint(mat);
+					continue;
+				}
 				mat.color.copy(newColor);
 				mat.metalness = metalness;
 				mat.roughness = roughnessValue;
@@ -248,6 +300,7 @@
 				nameplateMesh = null;
 			}
 			activeMaterials = [];
+			scene.background = translucent ? ensureStripes() : new THREE.Color(0x222222);
 
 			if (!text) {
 				onTooWide?.(false);

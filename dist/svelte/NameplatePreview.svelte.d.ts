@@ -13,6 +13,9 @@ type $$ComponentProps = {
     font: string;
     colorHex: string;
     roughness?: number;
+    /** Draw the plate as see-through filament tinted colorHex, in front of a light striped backdrop (on the dark
+     *  one a see-through plate would only look dark). */
+    translucent?: boolean;
     onExportSTL?: (exportFn: () => Promise<void>) => void;
     onSnapshotReady?: (snapshotFn: () => string) => void;
     /** Site size over MAX_WIDTH_MM (300 mm): the older rule, kept for callers that have not moved to onFit. */
