@@ -290,9 +290,9 @@
 					thickness: 0.3,
 					attenuationDistance: 0.6,
 					ior: 1.46,
-					roughness: 0.12,
+					roughness: 0.3,
 					metalness: 0,
-					specularIntensity: 0.8,
+					specularIntensity: 0.35,
 					normalMap,
 					normalScale: new THREE.Vector2(0.15, 0.15)
 				});
