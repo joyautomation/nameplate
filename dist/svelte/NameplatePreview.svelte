@@ -37,8 +37,7 @@
 		font: string;
 		colorHex: string;
 		roughness?: number;
-		/** Draw the plate as see-through filament tinted colorHex, in front of a light striped backdrop (on the dark
-		 *  one a see-through plate would only look dark). */
+		/** Draw the plate as see-through filament tinted colorHex: the table shows through it. */
 		translucent?: boolean;
 		onExportSTL?: (exportFn: () => Promise<void>) => void;
 		onSnapshotReady?: (snapshotFn: () => string) => void;
@@ -90,43 +89,125 @@
 
 	onMount(() => {
 		const scene = new THREE.Scene();
-		scene.background = new THREE.Color(0x222222);
+		scene.background = new THREE.Color(0xd9c4a2); // the table's colour, should the camera see past it
 
 		const aspect = container.clientWidth / container.clientHeight;
-		const perspectiveCamera = new THREE.PerspectiveCamera(75, aspect, 0.1, 1000);
-		perspectiveCamera.position.set(0, 0, 3.5);
+		const perspectiveCamera = new THREE.PerspectiveCamera(30, aspect, 0.1, 1000);
+		// Looking down on the table from the front, a little to one side.
+		perspectiveCamera.position.set(-2.2, 3.2, 6.5);
 
 		const renderer = new THREE.WebGLRenderer({ antialias: true });
 		renderer.setSize(container.clientWidth, container.clientHeight);
-		renderer.toneMapping = THREE.ACESFilmicToneMapping;
-		renderer.toneMappingExposure = 0.7;
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+		renderer.toneMapping = THREE.NeutralToneMapping; // keeps filament colours true
+		renderer.shadowMap.enabled = true;
+		renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 		container.appendChild(renderer.domElement);
 
 		// Studio environment map for realistic PBR reflections
 		const pmremGenerator = new THREE.PMREMGenerator(renderer);
 		const envTexture = pmremGenerator.fromScene(new RoomEnvironment()).texture;
 		scene.environment = envTexture;
-		scene.environmentIntensity = 0.5;
+		scene.environmentIntensity = 0.3;
 		pmremGenerator.dispose();
 
 		const controls = new OrbitControls(perspectiveCamera, renderer.domElement);
 		controls.enableDamping = true;
+		controls.maxPolarAngle = Math.PI * 0.47; // never under the table
 
-		// Three-point lighting
-		const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
-		keyLight.position.set(3, 4, 3);
-		scene.add(keyLight);
+		// A warm key light from the left, a little behind, casts the shadow forward; the sky/table light fills the rest.
+		const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.4);
+		keyLight.castShadow = true;
+		keyLight.shadow.mapSize.set(2048, 2048);
+		keyLight.shadow.radius = 6;
+		keyLight.shadow.bias = -0.0005;
+		keyLight.shadow.normalBias = 0.02;
+		scene.add(keyLight, keyLight.target);
+		scene.add(new THREE.HemisphereLight(0xffffff, 0xb59a75, 0.45));
 
-		const fillLight = new THREE.DirectionalLight(0xffffff, 0.7);
-		fillLight.position.set(-2, 2, 1);
-		scene.add(fillLight);
+		const table = new THREE.Mesh(
+			new THREE.PlaneGeometry(1, 1),
+			new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.75 })
+		);
+		table.rotation.x = -Math.PI / 2;
+		table.receiveShadow = true;
+		scene.add(table);
 
-		const rimLight = new THREE.DirectionalLight(0xccddff, 0.5);
-		rimLight.position.set(-4, 1, -5);
-		scene.add(rimLight);
+		/** Light oak drawn on a canvas, so the package ships no picture: long wavy grain lines over broad bands. */
+		function woodTexture(): THREE.Texture {
+			const size = 2048;
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = size;
+			const ctx = canvas.getContext('2d')!;
+			let seed = 7; // the same table every time
+			const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+			ctx.fillStyle = '#c8ab80';
+			ctx.fillRect(0, 0, size, size);
+			const line = (colour: string, width: number, y: number, x: number, length: number) => {
+				const phase = rnd() * 7;
+				const wave = 2 + rnd() * 7;
+				ctx.strokeStyle = colour;
+				ctx.lineWidth = width;
+				ctx.beginPath();
+				for (let d = 0; d <= length; d += 32) {
+					const py = y + Math.sin((x + d) / 340 + phase) * wave + (rnd() - 0.5) * 1.5;
+					if (d) ctx.lineTo(x + d, py);
+					else ctx.moveTo(x + d, py);
+				}
+				ctx.stroke();
+			};
+			for (let i = 0; i < 90; i++) {
+				const colour = rnd() < 0.5 ? '228,208,176' : '168,132,92';
+				line(`rgba(${colour},${0.12 + rnd() * 0.2})`, 14 + rnd() * 60, rnd() * size, -100, size + 200);
+			}
+			for (let i = 0; i < 900; i++) {
+				const colour = rnd() < 0.7 ? '140,104,68' : '232,214,184';
+				line(`rgba(${colour},${0.08 + rnd() * 0.25})`, 0.8 + rnd() * 3, rnd() * size, rnd() * size - 200, 120 + rnd() * 700);
+			}
+			const texture = new THREE.CanvasTexture(canvas);
+			texture.colorSpace = THREE.SRGBColorSpace;
+			texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+			texture.anisotropy = 8;
+			return texture;
+		}
 
-		const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-		scene.add(ambientLight);
+		/** Put the table under the plate, size light and shadow to it, and set the camera's distance to frame it,
+		 *  keeping the direction the viewer has turned to. */
+		function frame() {
+			plateGroup.updateMatrixWorld(true);
+			const box = new THREE.Box3().setFromObject(plateGroup);
+			if (box.isEmpty()) return;
+			const size = box.getSize(new THREE.Vector3());
+			const centre = box.getCenter(new THREE.Vector3());
+			const span = Math.max(size.x, size.y * 2);
+
+			table.position.set(centre.x, box.min.y - 0.002, centre.z);
+			table.scale.setScalar(span * 12);
+			const map = (table.material as THREE.MeshStandardMaterial).map!;
+			map.repeat.setScalar(3); // one tile is four plate spans
+			map.offset.set(0.13, 0.29);
+
+			keyLight.position.copy(centre).add(new THREE.Vector3(-0.6, 1, -0.25).multiplyScalar(span * 2));
+			keyLight.target.position.copy(centre);
+			const s = keyLight.shadow.camera;
+			s.left = s.bottom = -span;
+			s.right = s.top = span;
+			s.near = 0.1;
+			s.far = span * 6;
+			s.updateProjectionMatrix();
+			keyLight.shadow.intensity = translucent ? 0.45 : 0.85;
+
+			const half = Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov / 2));
+			const distance =
+				Math.max(size.x / (2 * half * perspectiveCamera.aspect), (size.y + size.z) / (2 * half)) * 1.2 +
+				size.z / 2;
+			const direction = perspectiveCamera.position.clone().sub(controls.target).normalize();
+			controls.target.copy(centre);
+			perspectiveCamera.position.copy(centre).addScaledVector(direction, distance);
+			controls.minDistance = distance * 0.4;
+			controls.maxDistance = distance * 2.5;
+			controls.update();
+		}
 
 		// Holds text and base; scaled (x, y only) to the printed size when asPrinted. exportSTL clones the children,
 		// not this group, so the export keeps site size.
@@ -214,68 +295,50 @@
 			uvAttr.needsUpdate = true;
 		}
 
-		/** Light diagonal stripes: something to see through the plate. */
-		let stripes: THREE.Texture | null = null;
-		function ensureStripes(): THREE.Texture {
-			if (stripes) return stripes;
-			const canvas = document.createElement('canvas');
-			canvas.width = canvas.height = 512;
-			const ctx = canvas.getContext('2d')!;
-			ctx.fillStyle = '#f4f2ee';
-			ctx.fillRect(0, 0, 512, 512);
-			ctx.strokeStyle = '#d3cfc7';
-			ctx.lineWidth = 16;
-			for (let x = -512; x <= 512; x += 64) {
-				ctx.beginPath();
-				ctx.moveTo(x, 0);
-				ctx.lineTo(x + 512, 512);
-				ctx.stroke();
-			}
-			stripes = new THREE.CanvasTexture(canvas);
-			stripes.colorSpace = THREE.SRGBColorSpace;
-			return stripes;
-		}
-
 		function tint(material: THREE.MeshPhysicalMaterial) {
 			// The filament colour tints what passes through; a paler surface colour keeps the plate from going opaque.
-			material.attenuationColor.set(colorHex);
-			material.color.set(colorHex).lerp(new THREE.Color(0xffffff), 0.45);
+			material.attenuationColor.set(colorHex).lerp(new THREE.Color(0xffffff), 0.2);
+			material.color.set(colorHex).lerp(new THREE.Color(0xffffff), 0.4);
+			// Light scattered inside the plastic: without it the wood's warm colour swamps the filament's.
+			material.emissive.set(colorHex);
+			material.emissiveIntensity = 0.42;
 		}
 
 		function createMaterial(): THREE.MeshStandardMaterial {
 			const normalMap = ensureRidgeNormalMap();
 			if (translucent) {
 				const material = new THREE.MeshPhysicalMaterial({
-					transmission: 0.92,
-					thickness: 0.6,
-					attenuationDistance: 0.7,
+					transmission: 0.88,
+					thickness: 0.3,
+					attenuationDistance: 0.6,
 					ior: 1.46,
-					roughness: 0.22,
+					roughness: 0.12,
 					metalness: 0,
+					specularIntensity: 0.8,
 					normalMap,
-					normalScale: new THREE.Vector2(0.6, 0.6)
+					normalScale: new THREE.Vector2(0.15, 0.15)
 				});
 				tint(material);
 				return material;
 			}
 
-			const blendFactor = roughness;
-			const metalness = 0.5 * (1 - blendFactor);
-			const roughnessValue = 0.15 + (0.5 - 0.15) * blendFactor;
+			// PLA is a matte plastic; only a low roughness (silk) gives it a metallic sheen.
+			const metalness = Math.max(0, 0.2 - roughness * 0.5);
+			const roughnessValue = 0.25 + 0.6 * roughness;
 
 			return new THREE.MeshStandardMaterial({
 				color: new THREE.Color(colorHex),
 				metalness,
 				roughness: roughnessValue,
 				normalMap,
-				normalScale: new THREE.Vector2(2.5, 2.5)
+				normalScale: new THREE.Vector2(0.5, 0.5)
 			});
 		}
 
 		function updateMaterials() {
-			const blendFactor = roughness;
-			const metalness = 0.5 * (1 - blendFactor);
-			const roughnessValue = 0.15 + (0.5 - 0.15) * blendFactor;
+			// PLA is a matte plastic; only a low roughness (silk) gives it a metallic sheen.
+			const metalness = Math.max(0, 0.2 - roughness * 0.5);
+			const roughnessValue = 0.25 + 0.6 * roughness;
 			const newColor = new THREE.Color(colorHex);
 
 			for (const mat of activeMaterials) {
@@ -300,7 +363,6 @@
 				nameplateMesh = null;
 			}
 			activeMaterials = [];
-			scene.background = translucent ? ensureStripes() : new THREE.Color(0x222222);
 
 			if (!text) {
 				onTooWide?.(false);
@@ -329,7 +391,10 @@
 			textGroup = new THREE.Group();
 			for (const geometry of [plate.text, ...plate.supports]) {
 				remapUVsForRidges(geometry);
-				textGroup.add(new THREE.Mesh(geometry, textMaterial));
+				const mesh = new THREE.Mesh(geometry, textMaterial);
+				mesh.castShadow = true;
+				mesh.receiveShadow = !translucent;
+				textGroup.add(mesh);
 			}
 			plateGroup.add(textGroup);
 
@@ -337,7 +402,10 @@
 			const baseMaterial = createMaterial();
 			activeMaterials.push(baseMaterial);
 			nameplateMesh = new THREE.Mesh(plate.base, baseMaterial);
+			nameplateMesh.castShadow = true;
+			nameplateMesh.receiveShadow = !translucent;
 			plateGroup.add(nameplateMesh);
+			frame();
 		}
 
 		updateScene();
@@ -356,6 +424,7 @@
 			perspectiveCamera.aspect = newAspect;
 			perspectiveCamera.updateProjectionMatrix();
 			renderer.setSize(container.clientWidth, container.clientHeight);
+			frame();
 		}
 		window.addEventListener('resize', handleResize);
 

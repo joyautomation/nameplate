@@ -13,8 +13,7 @@ type $$ComponentProps = {
     font: string;
     colorHex: string;
     roughness?: number;
-    /** Draw the plate as see-through filament tinted colorHex, in front of a light striped backdrop (on the dark
-     *  one a see-through plate would only look dark). */
+    /** Draw the plate as see-through filament tinted colorHex: the table shows through it. */
     translucent?: boolean;
     onExportSTL?: (exportFn: () => Promise<void>) => void;
     onSnapshotReady?: (snapshotFn: () => string) => void;
